@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Glowing indigo-purple rounded badge inside adaptive safe zone -->
+    <path android:pathData="M34,28 L74,28 C77.31,28 80,30.69 80,34 L80,74 C80,77.31 77.31,80 74,80 L34,80 C30.69,80 28,77.31 28,74 L28,34 C28,30.69 30.69,28 34,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF5B82FF" />
+                <item android:offset="1" android:color="#FF9366FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Shield silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,39 L40,45 V54 C40,62.4 45.97,70.26 54,72.4 C62.03,70.26 68,62.4 68,54 V45 L54,39 Z M52.2,61.6 L46.8,56.2 L49.3,53.7 L52.2,56.6 L59.4,49.4 L61.9,51.9 L52.2,61.6 Z" />
+</vector>

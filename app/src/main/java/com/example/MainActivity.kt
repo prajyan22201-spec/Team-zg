@@ -1,0 +1,436 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Leaderboard
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.admin.AdminActivity
+import com.example.ads.AdFormat
+import com.example.ads.AdManager
+import com.example.auth.findActivity
+import com.example.auth.signOut
+import com.example.data.DropZoneRepository
+import com.example.data.Tournament
+import com.example.data.UiState
+import com.example.ui.DropZoneViewModel
+import com.example.ui.screens.ArenaScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.RanksScreen
+import com.example.ui.screens.TournamentDetailSheet
+import com.example.ui.screens.WalletScreen
+import com.example.ui.theme.DropZoneTheme
+import com.example.ui.theme.EmberPrimary
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+private enum class DropZoneTab(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    ARENA("arena", R.string.nav_arena, Icons.Rounded.EmojiEvents, Icons.Outlined.EmojiEvents),
+    RANKS("ranks", R.string.nav_ranks, Icons.Rounded.Leaderboard, Icons.Outlined.Leaderboard),
+    WALLET("wallet", R.string.nav_wallet, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+    PROFILE("profile", R.string.nav_profile, Icons.Rounded.Person, Icons.Outlined.Person),
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        lifecycleScope.launch(Dispatchers.IO) {
+            AdManager.initialize(applicationContext)
+        }
+        setContent {
+            DropZoneTheme {
+                AppNavigation()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
+    var pendingIgn by remember { mutableStateOf("") }
+
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(
+            onAuthSuccess = { username ->
+                if (username.isNotBlank()) pendingIgn = username
+                currentUser = auth.currentUser
+            }
+        )
+    } else {
+        key(user.uid) {
+            DropZoneShell(firebaseUser = user, initialIgn = pendingIgn)
+        }
+    }
+}
+
+@Composable
+private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: DropZoneViewModel = viewModel(
+        key = firebaseUser.uid,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                DropZoneViewModel(
+                    repository = DropZoneRepository(db),
+                    currentUserId = firebaseUser.uid,
+                    currentUserEmail = firebaseUser.email ?: "",
+                    isEmailVerified = firebaseUser.isEmailVerified,
+                    firebaseUser = firebaseUser,
+                    initialIgn = initialIgn,
+                )
+            }
+        },
+    )
+
+    val userProfileState by viewModel.userProfile.collectAsStateWithLifecycle()
+    val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
+    val tournamentsState by viewModel.tournaments.collectAsStateWithLifecycle()
+    val leaderboardState by viewModel.leaderboard.collectAsStateWithLifecycle()
+    val myRegistrationsState by viewModel.myRegistrations.collectAsStateWithLifecycle()
+    val myTransactionsState by viewModel.myTransactions.collectAsStateWithLifecycle()
+    val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
+    val sponsorsState by viewModel.sponsors.collectAsStateWithLifecycle()
+    val roomInfo by viewModel.selectedRoomInfo.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+
+    val userProfile = (userProfileState as? UiState.Success)?.data
+    val myRegistrations = (myRegistrationsState as? UiState.Success)?.data ?: emptyList()
+
+    var currentTab by remember { mutableStateOf(DropZoneTab.ARENA) }
+    var selectedTournament by remember { mutableStateOf<Tournament?>(null) }
+
+    val openIndependentAdmin: () -> Unit = {
+        val intent = Intent(context, AdminActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(statusMessage) {
+        statusMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearMessage()
+        }
+    }
+
+    LaunchedEffect(selectedTournament?.id) {
+        viewModel.selectTournamentForRoom(selectedTournament?.id)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasTriedLaunchAd by remember { mutableStateOf(false) }
+
+    LaunchedEffect(appConfig.adsEnabled, appConfig.appOpenAdsEnabled, appConfig.interstitialAdsEnabled) {
+        if (appConfig.adsEnabled && appConfig.appOpenAdsEnabled) {
+            AdManager.preloadAppOpen(context)
+            if (!hasTriedLaunchAd) {
+                hasTriedLaunchAd = true
+                context.findActivity()?.let { act ->
+                    AdManager.maybeShowAppOpen(
+                        activity = act,
+                        cooldownSeconds = appConfig.appOpenCooldownSec,
+                        onImpression = { viewModel.recordAdImpression(AdFormat.APP_OPEN) },
+                    )
+                }
+            }
+        }
+        if (appConfig.adsEnabled && appConfig.interstitialAdsEnabled) {
+            AdManager.preloadInterstitial(context)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, appConfig.adsEnabled, appConfig.appOpenAdsEnabled, appConfig.appOpenCooldownSec) {
+        var skippedFirstResume = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (!skippedFirstResume) {
+                    skippedFirstResume = true
+                    return@LifecycleEventObserver
+                }
+                if (appConfig.adsEnabled && appConfig.appOpenAdsEnabled) {
+                    context.findActivity()?.let { act ->
+                        AdManager.maybeShowAppOpen(
+                            activity = act,
+                            cooldownSeconds = appConfig.appOpenCooldownSec,
+                            onImpression = { viewModel.recordAdImpression(AdFormat.APP_OPEN) },
+                        )
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg),
+    ) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = ObsidianBg,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = ObsidianSurface,
+                        contentColor = TextPrimary,
+                    ) {
+                        DropZoneTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.labelRes),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = EmberPrimary,
+                                    selectedTextColor = EmberPrimary,
+                                    indicatorColor = ObsidianElevated,
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted,
+                                ),
+                                modifier = Modifier.testTag("nav_${tab.route}"),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = ObsidianSurface,
+                        contentColor = TextPrimary,
+                    ) {
+                        DropZoneTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes), style = MaterialTheme.typography.labelSmall) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = EmberPrimary,
+                                    selectedTextColor = EmberPrimary,
+                                    indicatorColor = ObsidianElevated,
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    AnimatedContent(targetState = currentTab, label = "tab_switch") { tab ->
+                        when (tab) {
+                            DropZoneTab.ARENA -> ArenaScreen(
+                                userProfile = userProfile,
+                                tournamentsState = tournamentsState,
+                                myRegistrationsState = myRegistrationsState,
+                                appConfig = appConfig,
+                                isAdmin = isAdmin,
+                                onSelectTournament = { selectedTournament = it },
+                                onOpenWallet = { currentTab = DropZoneTab.WALLET },
+                                onSeedStarterTournaments = viewModel::seedStarterTournaments,
+                                onOpenAdminSchedule = openIndependentAdmin,
+                                onRecordAdImpression = viewModel::recordAdImpression,
+                                sponsors = (sponsorsState as? UiState.Success)?.data ?: emptyList(),
+                                onSponsorImpression = { id -> viewModel.recordSponsorEvent(id, isClick = false) },
+                                onSponsorClick = { id -> viewModel.recordSponsorEvent(id, isClick = true) },
+                            )
+                            DropZoneTab.RANKS -> RanksScreen(
+                                currentUserId = firebaseUser.uid,
+                                leaderboardState = leaderboardState,
+                                myRegistrationsState = myRegistrationsState,
+                                appConfig = appConfig,
+                                onRecordAdImpression = viewModel::recordAdImpression,
+                            )
+                            DropZoneTab.WALLET -> WalletScreen(
+                                userProfile = userProfile,
+                                transactionsState = myTransactionsState,
+                                appConfig = appConfig,
+                                isBusy = isBusy,
+                                onDeposit = { amt, method, ref ->
+                                    viewModel.submitDeposit(userProfile?.ign ?: "", amt, method, ref)
+                                },
+                                onWithdraw = { amt, method, dest ->
+                                    viewModel.submitWithdrawal(userProfile?.ign ?: "", amt, method, dest)
+                                },
+                                onWatchAdReward = { bonus ->
+                                    viewModel.submitAdReward(userProfile?.ign ?: "", bonus)
+                                },
+                                onShowMessage = viewModel::showMessage,
+                                onRecordAdImpression = viewModel::recordAdImpression,
+                            )
+                            DropZoneTab.PROFILE -> ProfileScreen(
+                                userProfile = userProfile,
+                                userEmail = firebaseUser.email ?: "",
+                                isAdmin = isAdmin,
+                                isBusy = isBusy,
+                                onSaveProfile = viewModel::updateProfile,
+                                onOpenAdminPanel = openIndependentAdmin,
+                                onSignOut = {
+                                    signOut(credentialManager, scope)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    selectedTournament?.let { t ->
+        val latest = (tournamentsState as? UiState.Success)?.data?.firstOrNull { it.id == t.id } ?: t
+        val isRegistered = myRegistrations.any { it.tournamentId == latest.id }
+        TournamentDetailSheet(
+            tournament = latest,
+            userProfile = userProfile,
+            isRegistered = isRegistered,
+            roomInfo = roomInfo,
+            isBusy = isBusy,
+            onDismiss = {
+                selectedTournament = null
+                if (appConfig.adsEnabled && appConfig.interstitialAdsEnabled) {
+                    context.findActivity()?.let { act ->
+                        AdManager.maybeShowInterstitial(
+                            activity = act,
+                            cooldownSeconds = appConfig.interstitialCooldownSec,
+                            onImpression = { viewModel.recordAdImpression(AdFormat.INTERSTITIAL) },
+                        )
+                    }
+                }
+            },
+            onRegister = { ign, ffUid, team ->
+                viewModel.registerForTournament(latest, ign, ffUid, team) {
+                    if (appConfig.adsEnabled && appConfig.interstitialAdsEnabled) {
+                        context.findActivity()?.let { act ->
+                            AdManager.maybeShowInterstitial(
+                                activity = act,
+                                cooldownSeconds = appConfig.interstitialCooldownSec,
+                                onImpression = { viewModel.recordAdImpression(AdFormat.INTERSTITIAL) },
+                            )
+                        }
+                    }
+                }
+            },
+            onCopied = viewModel::showMessage,
+        )
+    }
+}

@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Trusted admin role registry. Document existence grants admin privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Admin Firebase Auth UID." },
+        "email": { "type": "string", "description": "Admin verified email." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile with PII isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "ign": { "type": "string", "description": "Free Fire In-Game Name." },
+        "ffUid": { "type": "string", "description": "Free Fire numeric player UID." },
+        "upiHandle": { "type": "string", "description": "Optional payout handle (PII)." },
+        "walletBalance": { "type": "number" },
+        "role": { "type": "string", "enum": ["PLAYER", "ADMIN"] },
+        "banned": { "type": "boolean" },
+        "totalKills": { "type": "integer" },
+        "totalWins": { "type": "integer" },
+        "totalMatches": { "type": "integer" },
+        "totalEarnings": { "type": "number" },
+        "rankPoints": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "email", "ign", "ffUid", "walletBalance", "role", "banned", "totalKills", "totalWins", "totalMatches", "totalEarnings", "rankPoints", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII public-to-authenticated player stats for real-time leaderboards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ign": { "type": "string" },
+        "ffUid": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "totalKills": { "type": "integer" },
+        "totalWins": { "type": "integer" },
+        "totalMatches": { "type": "integer" },
+        "totalEarnings": { "type": "number" },
+        "rankPoints": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "ign", "ffUid", "totalKills", "totalWins", "totalMatches", "totalEarnings", "rankPoints", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Scheduled Free Fire tournament room and prize metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD", "CS"] },
+        "mapName": { "type": "string", "enum": ["Bermuda", "Purgatory", "Kalahari", "Alpine", "NeXTerra"] },
+        "status": { "type": "string", "enum": ["UPCOMING", "LIVE", "COMPLETED", "CANCELLED"] },
+        "entryFee": { "type": "number" },
+        "prizePool": { "type": "number" },
+        "perKillPrize": { "type": "number" },
+        "maxSlots": { "type": "integer" },
+        "filledSlots": { "type": "integer" },
+        "scheduleTimeMs": { "type": "integer" },
+        "bannerKey": { "type": "string", "enum": ["hero", "bermuda", "clash", "trophy"] },
+        "rulesText": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["title", "mode", "mapName", "status", "entryFee", "prizePool", "perKillPrize", "maxSlots", "filledSlots", "scheduleTimeMs", "bannerKey", "rulesText", "featured", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RoomInfo": {
+      "title": "RoomInfo",
+      "description": "Custom room ID and password gated to registered players and admins.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "roomPassword": { "type": "string" },
+        "serverRegion": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["roomId", "roomPassword", "serverRegion", "updatedAt"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Player tournament registration with deterministic ID {tournamentId}_{userId}.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string" },
+        "tournamentTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "ign": { "type": "string" },
+        "ffUid": { "type": "string" },
+        "teamName": { "type": "string" },
+        "entryFeePaid": { "type": "number" },
+        "kills": { "type": "integer" },
+        "placement": { "type": "integer" },
+        "prizeWon": { "type": "number" },
+        "status": { "type": "string", "enum": ["REGISTERED", "CHECKED_IN", "COMPLETED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["tournamentId", "tournamentTitle", "userId", "ign", "ffUid", "teamName", "entryFeePaid", "kills", "placement", "prizeWon", "status", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Wallet ledger entry for deposits, withdrawals, entry fees, prize payouts, and ad rewards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userIgn": { "type": "string" },
+        "type": { "type": "string", "enum": ["DEPOSIT", "WITHDRAWAL", "ENTRY_FEE", "PRIZE_PAYOUT", "AD_REWARD"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "REJECTED"] },
+        "paymentMethod": { "type": "string" },
+        "payoutDestination": { "type": "string" },
+        "gatewayRef": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "userIgn", "type", "amount", "status", "paymentMethod", "gatewayRef", "note", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global platform configuration managed by admins.",
+      "type": "object",
+      "properties": {
+        "gatewayProvider": { "type": "string" },
+        "gatewayTestMode": { "type": "boolean" },
+        "adsEnabled": { "type": "boolean" },
+        "rewardedAdBonus": { "type": "number" },
+        "minWithdrawal": { "type": "number" },
+        "privacyPolicyUrl": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "announcementText": { "type": "string" },
+        "appOpenAdsEnabled": { "type": "boolean" },
+        "interstitialAdsEnabled": { "type": "boolean" },
+        "bannerAdsEnabled": { "type": "boolean" },
+        "rewardedAdsEnabled": { "type": "boolean" },
+        "interstitialCooldownSec": { "type": "integer" },
+        "appOpenCooldownSec": { "type": "integer" },
+        "bannerEcpmInr": { "type": "number" },
+        "interstitialEcpmInr": { "type": "number" },
+        "appOpenEcpmInr": { "type": "number" },
+        "rewardedEcpmInr": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["gatewayProvider", "gatewayTestMode", "adsEnabled", "rewardedAdBonus", "minWithdrawal", "privacyPolicyUrl", "supportEmail", "announcementText", "updatedAt"]
+    },
+    "AdMetrics": {
+      "title": "AdMetrics",
+      "description": "Global tracked AdMob impression counters for revenue estimation.",
+      "type": "object",
+      "properties": {
+        "bannerImpressions": { "type": "integer" },
+        "appOpenImpressions": { "type": "integer" },
+        "interstitialImpressions": { "type": "integer" },
+        "rewardedImpressions": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["bannerImpressions", "appOpenImpressions", "interstitialImpressions", "rewardedImpressions", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/Admin" }, "description": "Trusted admin role registry." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Owner-and-admin private user profile with PII and wallet balance." },
+    "/leaderboard/{userId}": { "schema": { "$ref": "#/entities/LeaderboardEntry" }, "description": "Non-PII player stats for real-time leaderboards." },
+    "/tournaments/{tournamentId}": { "schema": { "$ref": "#/entities/Tournament" }, "description": "Public-to-authenticated tournament schedules." },
+    "/tournaments/{tournamentId}/room_info/{docId}": { "schema": { "$ref": "#/entities/RoomInfo" }, "description": "Room credentials gated to registered players and admins." },
+    "/registrations/{registrationId}": { "schema": { "$ref": "#/entities/Registration" }, "description": "Deterministic tournament registrations." },
+    "/transactions/{transactionId}": { "schema": { "$ref": "#/entities/WalletTransaction" }, "description": "Auditable wallet ledger." },
+    "/app_config/{docId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Platform config for payments, ads, and Play compliance." },
+    "/ad_metrics/{docId}": { "schema": { "$ref": "#/entities/AdMetrics" }, "description": "Global AdMob impression counters readable by admins." }
+  }
+}

@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Team ZG Play</string>
+    <string name="admin_app_name">Team ZG Admin</string>
+    <string name="tagline">Esports Tournament Arena</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="disclaimer_non_affiliated">Independent esports tournament platform. Not affiliated with, endorsed by, or sponsored by Garena Free Fire.</string>
+    <string name="nav_arena">Arena</string>
+    <string name="nav_ranks">Ranks</string>
+    <string name="nav_wallet">Wallet</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_admin">Admin</string>
+    <string name="empty_tournaments_title">No Tournaments Scheduled</string>
+    <string name="empty_tournaments_desc">New squad lobbies and custom rooms will appear here in real time.</string>
+    <string name="empty_leaderboard_title">Leaderboard Waiting</string>
+    <string name="empty_leaderboard_desc">Rankings update live as players register and finish matches.</string>
+    <string name="empty_transactions_title">No Wallet Activity Yet</string>
+    <string name="empty_transactions_desc">Deposits, entry fees, ad rewards, and prize payouts will appear here.</string>
+    <string name="empty_matches_title">No Matches Joined Yet</string>
+    <string name="empty_matches_desc">Register for a tournament in the Arena tab to unlock room IDs and track stats.</string>
+    <string name="ad_label">Sponsored Ad</string>
+</resources>

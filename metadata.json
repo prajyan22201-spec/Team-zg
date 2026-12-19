@@ -1,0 +1,8 @@
+{
+  "name": "Team ZG Play",
+  "description": "Esports tournament hub for Free Fire squads with real-time leaderboards, match schedules, stats, wallet payouts, ads, and admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
