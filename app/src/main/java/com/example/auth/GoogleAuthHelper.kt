@@ -112,7 +112,16 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            if (msg.contains("developer", ignoreCase = true) ||
+                msg.contains("28444") ||
+                msg.contains("sha", ignoreCase = true) ||
+                msg.contains("reauth", ignoreCase = true)
+            ) {
+                onAuthError("Google Sign-In blocked ($msg). Add this APK's SHA-1 fingerprint in Firebase Console.")
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

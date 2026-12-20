@@ -50,17 +50,24 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Create temporary debug keystore
+        id: keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         shell: bash
         run: |
+          KEYTOOL_BIN="${JAVA_HOME}/bin/keytool"
+          if [ ! -x "$KEYTOOL_BIN" ]; then
+            KEYTOOL_BIN="$(command -v keytool || true)"
+          fi
+          if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
+            echo "::error::keytool could not be found in the configured Java installation."
+            exit 1
+          fi
+          if [ ! -f "./debug.keystore" ] && [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > ./debug.keystore
+            echo "Restored debug keystore from DEBUG_KEYSTORE_BASE64 secret."
+          fi
           if [ ! -f "./debug.keystore" ]; then
-            KEYTOOL_BIN="${JAVA_HOME}/bin/keytool"
-            if [ ! -x "$KEYTOOL_BIN" ]; then
-              KEYTOOL_BIN="$(command -v keytool || true)"
-            fi
-            if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
-              echo "::error::keytool could not be found in the configured Java installation."
-              exit 1
-            fi
             "$KEYTOOL_BIN" -genkeypair -noprompt \
               -keystore ./debug.keystore \
               -storepass android \
@@ -75,7 +82,14 @@ jobs:
             echo "::error::Temporary debug keystore ./debug.keystore could not be created."
             exit 1
           fi
-          echo "Temporary debug keystore ready."
+          CERT_INFO="$("$KEYTOOL_BIN" -list -v -keystore ./debug.keystore -alias androiddebugkey -storepass android 2>/dev/null || true)"
+          APK_SHA1="$(echo "$CERT_INFO" | awk -F 'SHA1: ' '/SHA1:/ {print $2; exit}' | tr -d '\r')"
+          APK_SHA256="$(echo "$CERT_INFO" | awk -F 'SHA256: ' '/SHA256:/ {print $2; exit}' | tr -d '\r')"
+          echo "apk_sha1=${APK_SHA1}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-1: ${APK_SHA1}"
+          echo "APK SHA-256: ${APK_SHA256}"
+          echo "Debug keystore ready."
 
       - name: Build debug APK
         id: build_apk
@@ -143,6 +157,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ASSET_PATH: ${{ steps.prepare_asset.outputs.asset_path }}
+          APK_SHA1: ${{ steps.keystore.outputs.apk_sha1 }}
+          APK_SHA256: ${{ steps.keystore.outputs.apk_sha256 }}
         shell: bash
         run: |
           if ! command -v gh >/dev/null 2>&1; then
@@ -171,6 +187,8 @@ jobs:
           - GitHub Actions run number: ${GITHUB_RUN_NUMBER}
           - GitHub Actions run attempt: ${GITHUB_RUN_ATTEMPT}
           - Source commit SHA: ${GITHUB_SHA}
+          - APK SHA-1 (add in Firebase Console for Google Sign-In): \`${APK_SHA1:-unavailable}\`
+          - APK SHA-256: \`${APK_SHA256:-unavailable}\`
 
           This APK is intended for testing only.
           It is not a Play Store production release.
@@ -197,6 +215,8 @@ jobs:
           RELEASE_OUTCOME: ${{ steps.publish_release.outcome }}
           RELEASE_TAG: ${{ steps.publish_release.outputs.release_tag }}
           RELEASE_TITLE: ${{ steps.publish_release.outputs.release_title }}
+          APK_SHA1: ${{ steps.keystore.outputs.apk_sha1 }}
+          APK_SHA256: ${{ steps.keystore.outputs.apk_sha256 }}
         shell: bash
         run: |
           DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
@@ -207,6 +227,8 @@ jobs:
             echo "Release title: $RELEASE_TITLE"
             echo "Release page URL: $RELEASE_URL"
             echo "APK filename: app-debug.apk"
+            echo "APK SHA-1: ${APK_SHA1:-unavailable}"
+            echo "APK SHA-256: ${APK_SHA256:-unavailable}"
             echo "DIRECT APK DOWNLOAD: $DIRECT_URL"
             echo "Backup Actions artifact: app-debug-apk"
             {
@@ -218,6 +240,8 @@ jobs:
               echo "- **Release Title:** $RELEASE_TITLE"
               echo "- **Release Page:** $RELEASE_URL"
               echo "- **APK Filename:** \`app-debug.apk\`"
+              echo "- **APK SHA-1 (Firebase):** \`${APK_SHA1:-unavailable}\`"
+              echo "- **APK SHA-256 (Firebase):** \`${APK_SHA256:-unavailable}\`"
               echo "- **Backup Artifact:** \`app-debug-apk\` remains available in this workflow run."
             } >> "$GITHUB_STEP_SUMMARY"
           else
