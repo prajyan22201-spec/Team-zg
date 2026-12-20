@@ -7,14 +7,25 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
@@ -118,8 +129,25 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
+private fun AppNavigation() {
+    val context = LocalContext.current
+    val auth: FirebaseAuth? = remember(context) {
+        try {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    if (auth == null) {
+        FirebaseConfigMissingScreen(appTitle = "Team ZG Play")
+        return
+    }
+
+    var currentUser by remember(auth) { mutableStateOf<FirebaseUser?>(auth.currentUser) }
     var pendingIgn by remember { mutableStateOf("") }
 
     DisposableEffect(auth) {
@@ -141,6 +169,51 @@ private fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
     } else {
         key(user.uid) {
             DropZoneShell(firebaseUser = user, initialIgn = pendingIgn)
+        }
+    }
+}
+
+@Composable
+internal fun FirebaseConfigMissingScreen(appTitle: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = ObsidianSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = appTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Firebase setup file missing",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = EmberPrimary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "This APK was built without app/google-services.json, so Sign-In and tournaments cannot connect yet.\n\nUpload google-services.json inside the app/ folder in your GitHub repository (make sure there is no space in the filename), then rebuild the APK.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

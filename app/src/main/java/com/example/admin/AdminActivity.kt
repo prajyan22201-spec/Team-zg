@@ -37,9 +37,12 @@ import com.example.auth.signOut
 import com.example.data.BOOTSTRAP_ADMIN_EMAIL
 import com.example.data.DropZoneRepository
 import com.example.data.UiState
+import androidx.compose.ui.platform.LocalContext
+import com.example.FirebaseConfigMissingScreen
 import com.example.ui.DropZoneViewModel
 import com.example.ui.theme.DropZoneTheme
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -67,9 +70,25 @@ class AdminActivity : ComponentActivity() {
 @Composable
 private fun AdminAppRoot(
     onExitAdminApp: () -> Unit,
-    auth: FirebaseAuth = Firebase.auth,
 ) {
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
+    val context = LocalContext.current
+    val auth: FirebaseAuth? = remember(context) {
+        try {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    if (auth == null) {
+        FirebaseConfigMissingScreen(appTitle = "Team ZG Admin")
+        return
+    }
+
+    var currentUser by remember(auth) { mutableStateOf<FirebaseUser?>(auth.currentUser) }
 
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
