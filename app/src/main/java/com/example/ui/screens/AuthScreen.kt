@@ -192,7 +192,7 @@ fun AuthScreen(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "WINTERLAND • MERRY CHRISTMAS",
+                        text = "WINTERLAND v1.1 • MERRY CHRISTMAS",
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,

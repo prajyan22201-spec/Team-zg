@@ -1,35 +1,63 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -43,16 +71,23 @@ import com.example.ui.theme.ChristmasGold
 import com.example.ui.theme.FrostCyan
 import com.example.ui.theme.FrostIce
 import com.example.ui.theme.FrostNightBg
+import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.SnowDrift
 import com.example.ui.theme.SnowPure
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
 private const val BURST_DURATION_SEC = 1.25f
 private const val MAX_ACTIVE_BURSTS = 6
+private const val SNOW_FILL_DURATION_SEC = 330f // 5.5 minutes to cover the full screen when idle
+private const val TAP_PAUSE_WINDOW_SEC = 2.0f   // Active tapping pauses accumulation briefly
+private const val INITIAL_DUST_FILL = 0.025f    // Light bottom starter drift so players notice it right away
+private const val MAX_WIPE_STAMPS = 420
+private const val MAX_PUFFS = 40
 
 private data class SnowflakeSeed(
     val xFrac: Float,
@@ -64,6 +99,13 @@ private data class SnowflakeSeed(
     val phase: Float,
     val alpha: Float,
     val isCrystal: Boolean,
+)
+
+private data class SnowTextureDot(
+    val xFrac: Float,
+    val yFrac: Float,
+    val radiusDp: Float,
+    val isSparkle: Boolean,
 )
 
 private data class BurstParticle(
@@ -83,13 +125,32 @@ private data class TapBurst(
     val particles: List<BurstParticle>,
 )
 
+private data class WipeStamp(
+    val xFrac: Float,
+    val yFrac: Float,
+    val radiusPx: Float,
+)
+
+private data class SnowPuff(
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val radiusPx: Float,
+    val startNanos: Long,
+)
+
 /**
- * Full-screen non-blocking Winterland layer providing:
+ * Full-screen Winterland layer providing:
  * 1. Continuous parallax snowfall across the entire app
- * 2. Tap-anywhere Winterland icy burst + "Happy Merry Christmas!" floating celebration
+ * 2. Bottom-up gradual snow accumulation (fills the screen over ~5.5 minutes when idle;
+ *    pauses briefly whenever players actively tap)
+ * 3. Finger sketch / scratch-to-erase wiping on the accumulated snowbank (with snow puffs
+ *    and gradual melt-back), plus a quick "CLEAR" pill fallback when snow grows deep
+ * 4. Tap-anywhere Winterland icy burst + "Happy Merry Christmas!" floating celebration
  *
  * Uses [PointerEventPass.Initial] without consuming pointer events, so buttons,
- * scrolling, inputs, and dialogs continue to work normally.
+ * scrolling, inputs, and dialogs remain responsive.
  */
 @Composable
 fun WinterlandOverlay(
@@ -99,8 +160,16 @@ fun WinterlandOverlay(
 ) {
     val density = LocalDensity.current
     val bursts = remember { mutableStateListOf<TapBurst>() }
+    val wipeStamps = remember { mutableStateListOf<WipeStamp>() }
+    val snowPuffs = remember { mutableStateListOf<SnowPuff>() }
+
     var nextBurstId by remember { mutableLongStateOf(0L) }
     var latestFrameNanos by remember { mutableLongStateOf(0L) }
+    var lastFrameNanos by remember { mutableLongStateOf(0L) }
+    var lastInteractionNanos by remember { mutableLongStateOf(0L) }
+    var snowFill by remember { mutableFloatStateOf(INITIAL_DUST_FILL) }
+    var containerWidthPx by remember { mutableFloatStateOf(1f) }
+    var containerHeightPx by remember { mutableFloatStateOf(1f) }
 
     val flakes = remember(snowflakeCount) {
         val rng = Random(20261225)
@@ -120,13 +189,89 @@ fun WinterlandOverlay(
         }
     }
 
+    val textureDots = remember {
+        val rng = Random(12252026)
+        List(95) { i ->
+            SnowTextureDot(
+                xFrac = rng.nextFloat(),
+                yFrac = rng.nextFloat(),
+                radiusDp = if (i % 5 == 0) 2.6f else 1.2f + rng.nextFloat() * 1.6f,
+                isSparkle = i % 6 == 0,
+            )
+        }
+    }
+
+    fun clearAllSnow(origin: Offset?) {
+        snowFill = 0f
+        wipeStamps.clear()
+        lastInteractionNanos = latestFrameNanos
+        // Spawn a crisp celebratory frost burst when clearing snow
+        if (latestFrameNanos > 0L) {
+            val center = origin ?: Offset(containerWidthPx * 0.5f, containerHeightPx * 0.25f)
+            val rng = Random(latestFrameNanos xor 999L)
+            val particles = List(20) { i ->
+                val spreadAngle = (i.toFloat() / 20f) * (2f * PI.toFloat())
+                val speedDp = 80f + rng.nextFloat() * 145f
+                val kind = i % 3
+                val color = when (kind) {
+                    0 -> SnowPure
+                    1 -> FrostCyan
+                    else -> ChristmasGold
+                }
+                BurstParticle(
+                    angleRad = spreadAngle,
+                    speedPxPerSec = with(density) { speedDp.dp.toPx() },
+                    sizePx = with(density) { (5f + rng.nextFloat() * 5f).dp.toPx() },
+                    spinDegPerSec = (if (rng.nextBoolean()) 1f else -1f) * 160f,
+                    kind = kind,
+                    color = color,
+                )
+            }
+            bursts.add(
+                TapBurst(
+                    id = nextBurstId++,
+                    origin = center,
+                    startNanos = latestFrameNanos,
+                    greeting = "Happy Merry Christmas!",
+                    particles = particles,
+                )
+            )
+            while (bursts.size > MAX_ACTIVE_BURSTS) bursts.removeAt(0)
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             withFrameNanos { frameNanos ->
+                val prev = lastFrameNanos
+                lastFrameNanos = frameNanos
                 latestFrameNanos = frameNanos
+
+                if (prev > 0L) {
+                    val dt = ((frameNanos - prev) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    val idleSec = if (lastInteractionNanos == 0L) {
+                        999f
+                    } else {
+                        (frameNanos - lastInteractionNanos) / 1_000_000_000f
+                    }
+                    // Accumulate smoothly bottom-up over ~5.5 min when player is not actively tapping
+                    if (idleSec >= TAP_PAUSE_WINDOW_SEC && snowFill < 1f) {
+                        snowFill = (snowFill + dt / SNOW_FILL_DURATION_SEC).coerceAtMost(1f)
+                        // When snow fills steadily higher while idle, let fresh snowfall slowly cover old wipe marks
+                        if (wipeStamps.isNotEmpty() && snowFill > 0.25f && idleSec > 10f && (frameNanos / 350_000_000L) != (prev / 350_000_000L)) {
+                            wipeStamps.removeAt(0)
+                        }
+                    }
+                }
+
                 if (bursts.isNotEmpty()) {
                     bursts.removeAll { burst ->
                         (frameNanos - burst.startNanos) / 1_000_000_000f > BURST_DURATION_SEC
+                    }
+                }
+                if (snowPuffs.isNotEmpty()) {
+                    snowPuffs.removeAll { puff ->
+                        (frameNanos - puff.startNanos) / 1_000_000_000f > 0.55f
                     }
                 }
             }
@@ -134,16 +279,26 @@ fun WinterlandOverlay(
     }
 
     val textMeasurer = rememberTextMeasurer()
+    val wipeBrushRadiusPx = with(density) { 40.dp.toPx() }
+    val minStampDistPx = with(density) { 11.dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(density) {
                 awaitPointerEventScope {
+                    var lastDragPos: Offset? = null
                     while (true) {
                         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        containerWidthPx = w
+                        containerHeightPx = h
+
                         val downChange = event.changes.firstOrNull { it.changedToDown() }
                         if (downChange != null && latestFrameNanos > 0L) {
+                            lastInteractionNanos = latestFrameNanos
+                            lastDragPos = downChange.position
                             val rng = Random(latestFrameNanos xor nextBurstId)
                             val particleList = List(16) { i ->
                                 val spreadAngle = (i.toFloat() / 16f) * (2f * PI.toFloat()) +
@@ -185,13 +340,176 @@ fun WinterlandOverlay(
                                 bursts.removeAt(0)
                             }
                         }
+
+                        // Detect finger sketch / wipe over the accumulated snowbank
+                        val moveChange = event.changes.firstOrNull { it.pressed }
+                        if (moveChange != null && snowFill > 0.01f && latestFrameNanos > 0L) {
+                            val pos = moveChange.position
+                            val prev = lastDragPos
+                            val snowTopY = h * (1f - snowFill) - 24f
+                            if (pos.y >= snowTopY) {
+                                val dist = if (prev != null) hypot(pos.x - prev.x, pos.y - prev.y) else 0f
+                                if (prev == null || dist >= minStampDistPx) {
+                                    lastInteractionNanos = latestFrameNanos
+                                    lastDragPos = pos
+                                    wipeStamps.add(
+                                        WipeStamp(
+                                            xFrac = (pos.x / w).coerceIn(0f, 1f),
+                                            yFrac = (pos.y / h).coerceIn(0f, 1f),
+                                            radiusPx = wipeBrushRadiusPx,
+                                        )
+                                    )
+                                    while (wipeStamps.size > MAX_WIPE_STAMPS) {
+                                        wipeStamps.removeAt(0)
+                                    }
+
+                                    // Each wipe stroke gently melts down the snowbank too
+                                    if (dist >= minStampDistPx) {
+                                        val meltStep = (dist / h) * 0.075f
+                                        snowFill = (snowFill - meltStep).coerceAtLeast(0f)
+                                        if (snowFill <= 0.012f) {
+                                            snowFill = 0f
+                                            wipeStamps.clear()
+                                        }
+
+                                        // Spawn fluffy snow puff particles at fingertip
+                                        val rng = Random(latestFrameNanos xor wipeStamps.size.toLong())
+                                        repeat(2) {
+                                            snowPuffs.add(
+                                                SnowPuff(
+                                                    x = pos.x + (rng.nextFloat() - 0.5f) * 28f,
+                                                    y = pos.y + (rng.nextFloat() - 0.5f) * 18f,
+                                                    vx = (rng.nextFloat() - 0.5f) * 120f,
+                                                    vy = -40f - rng.nextFloat() * 90f,
+                                                    radiusPx = with(density) { (3.5f + rng.nextFloat() * 4.5f).dp.toPx() },
+                                                    startNanos = latestFrameNanos,
+                                                )
+                                            )
+                                        }
+                                        while (snowPuffs.size > MAX_PUFFS) snowPuffs.removeAt(0)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (event.changes.any { it.changedToUpIgnoreConsumed() }) {
+                            lastDragPos = null
+                        }
                     }
                 }
             },
     ) {
         content()
 
-        // Non-touch-intercepting visual canvas above screens for continuous snow & tap bursts
+        // Layer 1: Accumulated bottom-up snowbank with real scratch-to-erase (BlendMode.Clear)
+        if (snowFill > 0.004f) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
+            ) {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) return@Canvas
+                val fill = snowFill.coerceIn(0f, 1f)
+                val baseTopY = h * (1f - fill)
+                val waveAmp = (18.dp.toPx() * (1f - fill * 0.65f)).coerceAtLeast(0f)
+
+                // Back glacier crest for lush 3D snowbank depth
+                if (fill < 0.99f) {
+                    val backTopY = (baseTopY - 12.dp.toPx() * (1f - fill)).coerceAtLeast(0f)
+                    val backPath = Path().apply {
+                        moveTo(0f, h)
+                        lineTo(0f, backTopY + waveAmp * 0.5f)
+                        cubicTo(
+                            w * 0.28f, backTopY - waveAmp * 0.8f,
+                            w * 0.52f, backTopY + waveAmp * 1.1f,
+                            w * 0.78f, backTopY - waveAmp * 0.5f,
+                        )
+                        cubicTo(
+                            w * 0.90f, backTopY - waveAmp * 0.9f,
+                            w * 0.96f, backTopY + waveAmp * 0.3f,
+                            w, backTopY + waveAmp * 0.2f,
+                        )
+                        lineTo(w, h)
+                        close()
+                    }
+                    drawPath(
+                        path = backPath,
+                        color = FrostIce.copy(alpha = 0.68f),
+                    )
+                }
+
+                // Main thick pure-white sculpted snowbank
+                val frontPath = Path().apply {
+                    moveTo(0f, h)
+                    lineTo(0f, baseTopY + waveAmp * 0.2f)
+                    cubicTo(
+                        w * 0.22f, baseTopY + waveAmp * 1.0f,
+                        w * 0.45f, baseTopY - waveAmp * 1.0f,
+                        w * 0.72f, baseTopY + waveAmp * 0.8f,
+                    )
+                    cubicTo(
+                        w * 0.86f, baseTopY + waveAmp * 1.2f,
+                        w * 0.94f, baseTopY - waveAmp * 0.4f,
+                        w, baseTopY + waveAmp * 0.2f,
+                    )
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(
+                    path = frontPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(SnowPure, SnowDrift, Color(0xFFCDE7FB)),
+                        startY = baseTopY.coerceAtLeast(0f),
+                        endY = h,
+                    ),
+                )
+
+                // Soft ice sheen & crystalline sparkle dots resting inside the snowbank
+                for (dot in textureDots) {
+                    val dy = baseTopY + dot.yFrac * (h - baseTopY + 12f)
+                    if (dy in baseTopY..h) {
+                        val dx = dot.xFrac * w
+                        if (dot.isSparkle) {
+                            drawCircle(
+                                color = SnowPure.copy(alpha = 0.9f),
+                                radius = dot.radiusDp.dp.toPx(),
+                                center = Offset(dx, dy),
+                            )
+                        } else {
+                            drawCircle(
+                                color = FrostCyan.copy(alpha = 0.16f),
+                                radius = dot.radiusDp.dp.toPx(),
+                                center = Offset(dx, dy),
+                            )
+                        }
+                    }
+                }
+
+                // Carve clean transparent wipe holes wherever the player sketched/rubbed
+                for (stamp in wipeStamps) {
+                    drawCircle(
+                        color = Color.Transparent,
+                        radius = stamp.radiusPx,
+                        center = Offset(stamp.xFrac * w, stamp.yFrac * h),
+                        blendMode = BlendMode.Clear,
+                    )
+                }
+                // Soft frosty rim hint around the wiped window edges
+                for (stamp in wipeStamps) {
+                    drawCircle(
+                        color = FrostIce.copy(alpha = 0.14f),
+                        radius = stamp.radiusPx * 1.07f,
+                        center = Offset(stamp.xFrac * w, stamp.yFrac * h),
+                        style = Stroke(width = 3.dp.toPx()),
+                        blendMode = BlendMode.DstOver,
+                    )
+                }
+            }
+        }
+
+        // Layer 2: Non-blocking continuous snowfall, snow wipe puffs & tap-anywhere bursts
         Canvas(modifier = Modifier.fillMaxSize()) {
             val timeSec = latestFrameNanos / 1_000_000_000f
             val w = size.width
@@ -230,7 +548,20 @@ fun WinterlandOverlay(
                 }
             }
 
-            // 2. Tap-anywhere Winterland Burst + Happy Merry Christmas floating badge
+            // 2. Fingertip snow-wipe puffs while scratching away snow
+            for (puff in snowPuffs) {
+                val elapsed = (latestFrameNanos - puff.startNanos) / 1_000_000_000f
+                val pt = (elapsed / 0.55f).coerceIn(0f, 1f)
+                val px = puff.x + puff.vx * elapsed
+                val py = puff.y + puff.vy * elapsed + 160f * elapsed * elapsed
+                drawCircle(
+                    color = SnowPure.copy(alpha = (1f - pt) * 0.9f),
+                    radius = puff.radiusPx * (1f + pt * 0.35f),
+                    center = Offset(px, py),
+                )
+            }
+
+            // 3. Tap-anywhere Winterland Burst + Happy Merry Christmas floating badge
             val gravityPx = 110.dp.toPx()
             val maxRingRadius = 64.dp.toPx()
             val riseDistPx = 68.dp.toPx()
@@ -242,7 +573,6 @@ fun WinterlandOverlay(
                 val easeOut = 1f - (1f - t) * (1f - t) * (1f - t)
                 val fadeAlpha = (1f - t).coerceIn(0f, 1f)
 
-                // Expanding frost shockwave rings
                 if (t < 0.72f) {
                     val ringT = (t / 0.72f).coerceIn(0f, 1f)
                     val ringEase = 1f - (1f - ringT) * (1f - ringT)
@@ -273,7 +603,6 @@ fun WinterlandOverlay(
                     )
                 }
 
-                // Radial snowflakes, ice shards & Christmas sparkles
                 for (p in burst.particles) {
                     val dist = p.speedPxPerSec * easeOut * 0.62f
                     val px = burst.origin.x + cos(p.angleRad) * dist
@@ -305,7 +634,6 @@ fun WinterlandOverlay(
                     }
                 }
 
-                // Floating "Happy Merry Christmas!" frosted pill badge
                 val textAlpha = when {
                     t < 0.14f -> t / 0.14f
                     t > 0.68f -> ((1f - t) / 0.32f).coerceIn(0f, 1f)
@@ -350,6 +678,76 @@ fun WinterlandOverlay(
                 }
             }
         }
+
+        // Layer 3: Smart non-intrusive pill once snow piles noticeably high — scratch hint + quick Clear Snow button
+        AnimatedVisibility(
+            visible = snowFill >= 0.14f,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+        ) {
+            val pct = (snowFill * 100f).toInt().coerceIn(1, 100)
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = FrostNightBg.copy(alpha = 0.88f),
+                border = BorderStroke(1.2.dp, FrostCyan.copy(alpha = 0.8f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier.testTag("snow_clear_pill"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AcUnit,
+                        contentDescription = null,
+                        tint = FrostCyan,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (pct >= 98) "Full Snow! Rub screen to erase" else "Snow $pct% • Rub to erase",
+                        fontFamily = InterFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = SnowPure,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = FrostCyan,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(36.dp)
+                            .clickable { clearAllSnow(null) }
+                            .testTag("clear_snow_button"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CleaningServices,
+                                contentDescription = "Clear all snow",
+                                tint = FrostNightBg,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "CLEAR",
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                letterSpacing = 0.8.sp,
+                                color = FrostNightBg,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -372,7 +770,6 @@ private fun DrawScope.drawSnowflakeCrystal(
                 strokeWidth = stroke,
                 cap = StrokeCap.Round,
             )
-            // Small side barbs on each arm
             val branch = radius * 0.42f
             for (dir in listOf(-1f, 1f)) {
                 val bx = center.x + dx * 0.62f * dir
@@ -458,7 +855,6 @@ fun SnowCapOverlay(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Soft top frost glow under the snow lip
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(FrostIce.copy(alpha = 0.28f), Color.Transparent),
@@ -468,7 +864,6 @@ fun SnowCapOverlay(
             size = Size(w, h),
         )
 
-        // Small translucent icicles hanging beneath snow mounds
         val icicleXs = listOf(0.08f, 0.19f, 0.31f, 0.44f, 0.58f, 0.71f, 0.84f, 0.93f)
         icicleXs.forEachIndexed { i, fx ->
             val ix = w * fx
@@ -491,7 +886,6 @@ fun SnowCapOverlay(
             )
         }
 
-        // Main fluffy sculpted snowdrift bank across top edge
         val snowPath = Path().apply {
             moveTo(0f, 0f)
             lineTo(w, 0f)
@@ -510,7 +904,6 @@ fun SnowCapOverlay(
             ),
         )
 
-        // Subtle sparkling dots resting on the snow
         listOf(0.14f, 0.34f, 0.55f, 0.78f, 0.90f).forEachIndexed { i, fx ->
             drawCircle(
                 color = SnowPure.copy(alpha = 0.95f),
@@ -532,7 +925,6 @@ fun GoogleLogoIcon(modifier: Modifier = Modifier.size(20.dp)) {
         val arcSize = Size(size.width - strokeW, size.height - strokeW)
         val topLeft = Offset(pad, pad)
 
-        // Blue right arc
         drawArc(
             color = Color(0xFF4285F4),
             startAngle = -35f,
@@ -542,7 +934,6 @@ fun GoogleLogoIcon(modifier: Modifier = Modifier.size(20.dp)) {
             size = arcSize,
             style = Stroke(width = strokeW, cap = StrokeCap.Butt),
         )
-        // Green bottom arc
         drawArc(
             color = Color(0xFF34A853),
             startAngle = 55f,
@@ -552,7 +943,6 @@ fun GoogleLogoIcon(modifier: Modifier = Modifier.size(20.dp)) {
             size = arcSize,
             style = Stroke(width = strokeW, cap = StrokeCap.Butt),
         )
-        // Yellow left arc
         drawArc(
             color = Color(0xFFFBBC05),
             startAngle = 150f,
@@ -562,7 +952,6 @@ fun GoogleLogoIcon(modifier: Modifier = Modifier.size(20.dp)) {
             size = arcSize,
             style = Stroke(width = strokeW, cap = StrokeCap.Butt),
         )
-        // Red top arc
         drawArc(
             color = Color(0xFFEA4335),
             startAngle = 220f,
@@ -572,7 +961,6 @@ fun GoogleLogoIcon(modifier: Modifier = Modifier.size(20.dp)) {
             size = arcSize,
             style = Stroke(width = strokeW, cap = StrokeCap.Butt),
         )
-        // Horizontal blue crossbar
         val midY = size.height / 2f
         drawLine(
             color = Color(0xFF4285F4),
