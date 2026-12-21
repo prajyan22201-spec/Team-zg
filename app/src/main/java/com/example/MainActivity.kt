@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -90,6 +91,8 @@ import com.example.ui.screens.TournamentDetailSheet
 import com.example.ui.screens.WalletScreen
 import com.example.ui.components.InAppUpdateDialog
 import com.example.ui.components.WinterlandOverlay
+import com.example.ui.music.AppMusicPlayer
+import com.example.ui.music.MusicPlayerSheet
 import com.example.update.AppUpdateInfo
 import com.example.update.AppUpdateManager
 import com.example.update.UpdateUiState
@@ -270,12 +273,22 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
 
     var currentTab by remember { mutableStateOf(DropZoneTab.ARENA) }
     var selectedTournament by remember { mutableStateOf<Tournament?>(null) }
+    var showMusicSheet by remember { mutableStateOf(false) }
+    val musicState by AppMusicPlayer.state.collectAsStateWithLifecycle()
     var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
     var dismissedVersionCode by remember(context) {
         mutableStateOf(AppUpdateManager.getDismissedVersionCode(context))
     }
     var pendingInstallFile by remember { mutableStateOf<Pair<AppUpdateInfo, File>?>(null) }
     var installerLaunched by remember { mutableStateOf(false) }
+
+    // Keep track progress synced while playing
+    LaunchedEffect(musicState.isPlaying, musicState.currentTrackIndex) {
+        while (musicState.isPlaying) {
+            AppMusicPlayer.updateProgress()
+            delay(500L)
+        }
+    }
 
     // Clean any stale cached APK once the app restarts
     LaunchedEffect(Unit) {
@@ -548,6 +561,9 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
                                 sponsors = (sponsorsState as? UiState.Success)?.data ?: emptyList(),
                                 onSponsorImpression = { id -> viewModel.recordSponsorEvent(id, isClick = false) },
                                 onSponsorClick = { id -> viewModel.recordSponsorEvent(id, isClick = true) },
+                                musicState = musicState,
+                                onOpenMusicPlayer = { showMusicSheet = true },
+                                onToggleMusicPlayPause = { AppMusicPlayer.togglePlayPause(context) },
                             )
                             DropZoneTab.RANKS -> RanksScreen(
                                 currentUserId = firebaseUser.uid,
@@ -583,6 +599,7 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
                                 onSaveProfile = viewModel::updateProfile,
                                 onOpenAdminPanel = openIndependentAdmin,
                                 onSignOut = {
+                                    AppMusicPlayer.stop()
                                     signOut(credentialManager, scope)
                                 },
                             )
@@ -658,4 +675,17 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
             updateState = UpdateUiState.Idle
         },
     )
+
+    if (showMusicSheet) {
+        MusicPlayerSheet(
+            state = musicState,
+            onSelectTrack = { index -> AppMusicPlayer.playTrack(context, index) },
+            onTogglePlayPause = { AppMusicPlayer.togglePlayPause(context) },
+            onNext = { AppMusicPlayer.playNext(context) },
+            onPrevious = { AppMusicPlayer.playPrevious(context) },
+            onSeekTo = { ms -> AppMusicPlayer.seekTo(ms) },
+            onStop = { AppMusicPlayer.stop() },
+            onDismiss = { showMusicSheet = false },
+        )
+    }
 }

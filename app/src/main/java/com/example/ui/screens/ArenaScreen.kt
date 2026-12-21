@@ -21,15 +21,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
@@ -38,6 +43,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,7 +87,10 @@ import com.example.ui.components.TournamentBannerImage
 import com.example.ui.components.formatCurrency
 import com.example.ui.components.formatSchedule
 import com.example.ui.components.statusColors
+import com.example.ui.music.APP_MUSIC_TRACKS
+import com.example.ui.music.MusicPlayerState
 import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.ChristmasCrimson
 import com.example.ui.theme.ChristmasGold
 import com.example.ui.theme.EmberPrimary
 import com.example.ui.theme.FrostCyan
@@ -113,6 +123,9 @@ fun ArenaScreen(
     sponsors: List<SponsorAd> = emptyList(),
     onSponsorImpression: (String) -> Unit = {},
     onSponsorClick: (String) -> Unit = {},
+    musicState: MusicPlayerState = MusicPlayerState(),
+    onOpenMusicPlayer: () -> Unit = {},
+    onToggleMusicPlayPause: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedMode by remember { mutableStateOf("ALL") }
@@ -222,6 +235,15 @@ fun ArenaScreen(
             // Snowy Winterland Christmas Celebration Banner
             item {
                 WinterlandChristmasBanner()
+            }
+
+            // Music Button & Weekly Songs Entry Card
+            item {
+                HomeMusicCard(
+                    musicState = musicState,
+                    onOpenMusicPlayer = onOpenMusicPlayer,
+                    onTogglePlayPause = onToggleMusicPlayPause,
+                )
             }
 
             // Featured Hero Card
@@ -916,4 +938,167 @@ private fun WinterlandChristmasBanner() {
         }
     }
 }
+
+@Composable
+private fun HomeMusicCard(
+    musicState: MusicPlayerState,
+    onOpenMusicPlayer: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+) {
+    val activeTrack = musicState.currentTrack
+    val previewNames = remember {
+        APP_MUSIC_TRACKS.joinToString(" • ") { it.title }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = FrostNightBg,
+        border = BorderStroke(
+            width = 1.4.dp,
+            brush = Brush.horizontalGradient(
+                if (musicState.isPlaying) {
+                    listOf(ChristmasGold, FrostCyan, ChristmasCrimson)
+                } else {
+                    listOf(FrostCyan.copy(alpha = 0.85f), FrostIce.copy(alpha = 0.65f))
+                }
+            ),
+        ),
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenMusicPlayer)
+            .testTag("home_music_card"),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFF0E2542),
+                            FrostDeepBlue.copy(alpha = 0.34f),
+                            FrostNightBg,
+                        )
+                    )
+                ),
+        ) {
+            SnowCapOverlay(
+                height = 14.dp,
+                icicleAlpha = 0.78f,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 8.dp, top = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Music Icon Button with requested caption directly underneath
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.widthIn(max = 96.dp),
+                ) {
+                    Surface(
+                        onClick = onOpenMusicPlayer,
+                        shape = CircleShape,
+                        color = if (musicState.isPlaying) ChristmasGold else FrostCyan,
+                        border = BorderStroke(1.5.dp, SnowPure.copy(alpha = 0.9f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .testTag("home_music_icon_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (musicState.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                                contentDescription = "Open music player",
+                                tint = FrostNightBg,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "You can listen\nsong here",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = FrostIce,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                    )
+                }
+
+                // Song info + preview of all 6 song titles
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (musicState.isPlaying) {
+                            ChristmasGold.copy(alpha = 0.22f)
+                        } else {
+                            FrostCyan.copy(alpha = 0.18f)
+                        },
+                    ) {
+                        Text(
+                            text = if (musicState.isPlaying) {
+                                "NOW PLAYING • TAP FOR ALL ${APP_MUSIC_TRACKS.size}"
+                            } else {
+                                "THIS WEEK'S SONGS • ${APP_MUSIC_TRACKS.size} TRACKS"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp,
+                            ),
+                            color = if (musicState.isPlaying) ChristmasGold else FrostIce,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = activeTrack?.title ?: "Winterland Music Box",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = SnowPure,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (activeTrack != null) {
+                            "${activeTrack.artist} • Tap to view all ${APP_MUSIC_TRACKS.size} songs"
+                        } else {
+                            previewNames
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FrostIce.copy(alpha = 0.8f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // Quick Play / Pause button (48.dp default IconButton target)
+                IconButton(
+                    onClick = onTogglePlayPause,
+                    modifier = Modifier.testTag("home_music_play_pause_button"),
+                ) {
+                    Icon(
+                        imageVector = if (musicState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (musicState.isPlaying) "Pause song" else "Play songs",
+                        tint = if (musicState.isPlaying) ChristmasGold else FrostCyan,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 
