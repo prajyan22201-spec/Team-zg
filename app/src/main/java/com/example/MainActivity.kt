@@ -271,19 +271,47 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
     var currentTab by remember { mutableStateOf(DropZoneTab.ARENA) }
     var selectedTournament by remember { mutableStateOf<Tournament?>(null) }
     var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
-    var dismissedVersionCode by remember { mutableStateOf(0L) }
+    var dismissedVersionCode by remember(context) {
+        mutableStateOf(AppUpdateManager.getDismissedVersionCode(context))
+    }
     var pendingInstallFile by remember { mutableStateOf<Pair<AppUpdateInfo, File>?>(null) }
+    var installerLaunched by remember { mutableStateOf(false) }
+
+    // Clean any stale cached APK once the app restarts
+    LaunchedEffect(Unit) {
+        AppUpdateManager.cleanupCachedApk(context)
+    }
 
     val triggerInstall: (AppUpdateInfo, File) -> Unit = { info, apkFile ->
-        if (AppUpdateManager.canInstallPackages(context)) {
+        val installedCode = AppUpdateManager.currentVersionCode(context)
+        val archiveInfo = AppUpdateManager.readApkArchiveVersion(context, apkFile)
+        val sha256 = AppUpdateManager.computeSha256Hex(apkFile)
+
+        if (archiveInfo != null && archiveInfo.first <= installedCode) {
+            // Downloaded APK is NOT actually newer than the installed app (e.g., Admin Panel test with un-bumped APK)
             pendingInstallFile = null
+            installerLaunched = false
+            AppUpdateManager.markListingHandled(context, info, sha256)
+            AppUpdateManager.saveDismissedVersionCode(context, info.versionCode)
+            dismissedVersionCode = info.versionCode
+            AppUpdateManager.cleanupCachedApk(context)
+            updateState = UpdateUiState.Idle
+            viewModel.showMessage(
+                "Already up to date: downloaded APK is v${archiveInfo.second} (Build ${archiveInfo.first})."
+            )
+        } else if (AppUpdateManager.canInstallPackages(context)) {
+            pendingInstallFile = null
+            // Record as handled BEFORE launching installer so if the user installs & reopens (even on a test APK) it won't loop
+            AppUpdateManager.markListingHandled(context, info, sha256)
             val res = AppUpdateManager.launchApkInstaller(context, apkFile)
             if (res.isFailure) {
+                installerLaunched = false
                 updateState = UpdateUiState.Error(
                     message = res.exceptionOrNull()?.localizedMessage ?: "Could not open installer.",
                     info = info,
                 )
             } else {
+                installerLaunched = true
                 updateState = UpdateUiState.ReadyToInstall(info, apkFile)
             }
         } else {
@@ -317,9 +345,16 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
     val checkUpdatesNow: (manual: Boolean) -> Unit = { manual ->
         scope.launch {
             if (manual) updateState = UpdateUiState.Checking
-            val found = AppUpdateManager.checkForUpdate(appConfig)
+            val found = AppUpdateManager.checkForUpdate(
+                context = context,
+                appConfig = appConfig,
+                manualCheck = manual,
+            )
             if (found != null) {
-                val shouldShow = manual || found.forceUpdate || found.versionCode > dismissedVersionCode
+                val shouldShow = manual || (
+                    !AppUpdateManager.isListingHandled(context, found) &&
+                        (found.forceUpdate || found.versionCode > dismissedVersionCode)
+                    )
                 if (shouldShow && updateState !is UpdateUiState.Downloading) {
                     updateState = UpdateUiState.Available(found)
                 } else if (manual) {
@@ -328,7 +363,7 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
             } else if (manual) {
                 updateState = UpdateUiState.UpToDate
                 viewModel.showMessage(
-                    "You are on the latest version (v${AppUpdateManager.currentVersionName()})."
+                    "You are on the latest version (v${AppUpdateManager.currentVersionName(context)})."
                 )
             }
         }
@@ -393,6 +428,11 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
                 if (pendingInstallFile != null && AppUpdateManager.canInstallPackages(context)) {
                     val (info, file) = pendingInstallFile!!
                     triggerInstall(info, file)
+                } else if (installerLaunched && updateState is UpdateUiState.ReadyToInstall) {
+                    // User returned from the Android system installer — close the modal and clean up cache
+                    installerLaunched = false
+                    updateState = UpdateUiState.Idle
+                    AppUpdateManager.cleanupCachedApk(context)
                 }
                 if (appConfig.adsEnabled && appConfig.appOpenAdsEnabled) {
                     context.findActivity()?.let { act ->
@@ -609,9 +649,11 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
                 is UpdateUiState.Error -> st.info
                 else -> null
             }
-            if (currentInfo != null && !currentInfo.forceUpdate) {
+            if (currentInfo != null) {
                 dismissedVersionCode = currentInfo.versionCode
+                AppUpdateManager.saveDismissedVersionCode(context, currentInfo.versionCode)
             }
+            installerLaunched = false
             pendingInstallFile = null
             updateState = UpdateUiState.Idle
         },

@@ -2,6 +2,7 @@ package com.example.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,12 +17,18 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 const val DEFAULT_UPDATE_APK_URL =
     "https://github.com/prajyan22201-spec/Team-zg/releases/latest/download/app-debug.apk"
 private const val GITHUB_LATEST_RELEASE_API =
     "https://api.github.com/repos/prajyan22201-spec/Team-zg/releases/latest"
+
+private const val PREFS_NAME = "team_zg_update_prefs"
+private const val KEY_DISMISSED_VERSION = "dismissed_version_code"
+private const val KEY_HANDLED_KEY = "handled_update_key"
+private const val KEY_HANDLED_SHA256 = "handled_apk_sha256"
 
 data class AppUpdateInfo(
     val versionCode: Long,
@@ -31,7 +38,11 @@ data class AppUpdateInfo(
     val fileSizeBytes: Long = 0L,
     val forceUpdate: Boolean = false,
     val source: String = "App Config",
-)
+) {
+    /** Stable key identifying this exact update listing (url + versionCode). */
+    val listingKey: String
+        get() = "$versionCode|${apkUrl.trim()}"
+}
 
 sealed interface UpdateUiState {
     data object Idle : UpdateUiState
@@ -61,22 +72,140 @@ object AppUpdateManager {
             .build()
     }
 
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
     private fun isSafeHttpsUrl(raw: String): Boolean {
         val trimmed = raw.trim()
         return trimmed.startsWith("https://", ignoreCase = true) && trimmed.length <= 500
     }
 
-    fun currentVersionCode(): Long = BuildConfig.VERSION_CODE.toLong()
-    fun currentVersionName(): String = BuildConfig.VERSION_NAME
+    fun getDismissedVersionCode(context: Context): Long =
+        prefs(context).getLong(KEY_DISMISSED_VERSION, 0L)
+
+    fun saveDismissedVersionCode(context: Context, versionCode: Long) {
+        prefs(context).edit().putLong(KEY_DISMISSED_VERSION, versionCode).apply()
+    }
+
+    fun isListingHandled(context: Context, info: AppUpdateInfo): Boolean {
+        val stored = prefs(context).getString(KEY_HANDLED_KEY, null)
+        return stored == info.listingKey
+    }
+
+    fun markListingHandled(context: Context, info: AppUpdateInfo, apkSha256: String? = null) {
+        prefs(context).edit().apply {
+            putString(KEY_HANDLED_KEY, info.listingKey)
+            if (!apkSha256.isNullOrBlank()) {
+                putString(KEY_HANDLED_SHA256, apkSha256)
+            }
+            apply()
+        }
+    }
+
+    fun getHandledApkSha256(context: Context): String? =
+        prefs(context).getString(KEY_HANDLED_SHA256, null)
+
+    fun cleanupCachedApk(context: Context) {
+        runCatching {
+            val updatesDir = File(context.cacheDir, "updates")
+            if (updatesDir.exists()) {
+                updatesDir.listFiles()?.forEach { it.delete() }
+            }
+        }
+    }
+
+    fun currentVersionCode(context: Context? = null): Long {
+        if (context != null) {
+            runCatching {
+                val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.getPackageInfo(
+                        context.packageName,
+                        PackageManager.PackageInfoFlags.of(0),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0)
+                }
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pkgInfo.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    pkgInfo.versionCode.toLong()
+                }
+            }
+        }
+        return BuildConfig.VERSION_CODE.toLong()
+    }
+
+    fun currentVersionName(context: Context? = null): String {
+        if (context != null) {
+            runCatching {
+                val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.getPackageInfo(
+                        context.packageName,
+                        PackageManager.PackageInfoFlags.of(0),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0)
+                }
+                pkgInfo.versionName?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+        }
+        return BuildConfig.VERSION_NAME
+    }
+
+    /**
+     * Reads versionCode & versionName directly from a downloaded APK archive file.
+     * Returns Pair(versionCode, versionName), or null if unreadable.
+     */
+    fun readApkArchiveVersion(context: Context, apkFile: File): Pair<Long, String>? {
+        return runCatching {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            } ?: return@runCatching null
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            val name = info.versionName?.takeIf { it.isNotBlank() } ?: "Build $code"
+            code to name
+        }.getOrNull()
+    }
+
+    fun computeSha256Hex(file: File): String? = runCatching {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val r = input.read(buf)
+                if (r <= 0) break
+                digest.update(buf, 0, r)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 
     /**
      * Checks both Firestore AppConfig and GitHub Releases API for a newer APK build.
-     * Picks the highest versionCode available above the installed version.
+     * Skips already-installed/handled update listings during automatic checks to prevent infinite loops.
      */
-    suspend fun checkForUpdate(appConfig: AppConfig): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        val currentCode = currentVersionCode()
+    suspend fun checkForUpdate(
+        context: Context,
+        appConfig: AppConfig,
+        manualCheck: Boolean = false,
+    ): AppUpdateInfo? = withContext(Dispatchers.IO) {
+        val currentCode = currentVersionCode(context)
 
-        // 1. Check Admin-configured Firestore update metadata (instant push to all users)
+        // 1. Check Admin-configured Firestore update metadata
         val configUrl = appConfig.updateApkUrl.trim().ifBlank { DEFAULT_UPDATE_APK_URL }
         val configCandidate = if (
             appConfig.latestVersionCode > currentCode &&
@@ -93,10 +222,10 @@ object AppUpdateManager {
             )
         } else null
 
-        // 2. Check GitHub Releases API automatically (no Admin edit needed after a GitHub build)
+        // 2. Check GitHub Releases API automatically
         val githubCandidate = fetchGithubLatestRelease()?.takeIf { it.versionCode > currentCode }
 
-        when {
+        val best = when {
             configCandidate != null && githubCandidate != null -> {
                 if (configCandidate.versionCode >= githubCandidate.versionCode) {
                     configCandidate.copy(
@@ -110,7 +239,13 @@ object AppUpdateManager {
             }
             configCandidate != null -> configCandidate
             else -> githubCandidate
+        } ?: return@withContext null
+
+        // Prevent infinite loop when an already-installed / same-APK test prompt was already handled
+        if (!manualCheck && isListingHandled(context, best)) {
+            return@withContext null
         }
+        best
     }
 
     private fun fetchGithubLatestRelease(): AppUpdateInfo? {
@@ -145,7 +280,6 @@ object AppUpdateManager {
                 }
                 if (apkUrl.isBlank()) return null
 
-                // Parse "- App version: 1.2 (code 3)" inserted by build-apk.yml
                 val versionMatch = Regex(
                     """App version:\s*([^\s(]+)\s*\(code\s*(\d+)\)""",
                     RegexOption.IGNORE_CASE,

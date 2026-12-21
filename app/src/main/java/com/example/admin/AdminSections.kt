@@ -642,7 +642,7 @@ fun AdminSettingsChecklistSection(
                     color = AdminColors.BlueStart,
                 )
                 Text(
-                    "Players automatically detect newer GitHub releases AND updates you publish below — no need to visit GitHub manually.",
+                    "Current installed app: v${com.example.update.AppUpdateManager.currentVersionName()} (Build ${com.example.update.AppUpdateManager.currentVersionCode()}). Only set Version Code higher AFTER building an APK with that higher versionCode.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AdminColors.TextMuted,
                 )
@@ -696,34 +696,65 @@ fun AdminSettingsChecklistSection(
                         colors = SwitchDefaults.colors(checkedTrackColor = AdminColors.OrangeEnd),
                     )
                 }
-                Button(
-                    onClick = {
-                        onSaveAppConfig(
-                            appConfig.copy(
-                                gatewayProvider = provider,
-                                adminUpiId = adminUpiId.trim().ifBlank { "8011783805@fam" },
-                                gatewayTestMode = testMode,
-                                adsEnabled = adsEnabled,
-                                rewardedAdBonus = (adBonus.toDoubleOrNull() ?: 2.0).coerceIn(0.0, 50.0),
-                                minWithdrawal = (minWd.toDoubleOrNull() ?: 50.0).coerceIn(1.0, 10000.0),
-                                privacyPolicyUrl = privacyUrl,
-                                announcementText = announcement,
-                                latestVersionCode = (latestVersionCode.toLongOrNull() ?: 0L).coerceIn(0L, 1_000_000L),
-                                latestVersionName = latestVersionName.trim().take(40),
-                                updateApkUrl = updateApkUrl.trim().take(500),
-                                updateNotes = updateNotes.trim().take(500),
-                                forceUpdate = forceUpdate,
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            onSaveAppConfig(
+                                appConfig.copy(
+                                    gatewayProvider = provider,
+                                    adminUpiId = adminUpiId.trim().ifBlank { "8011783805@fam" },
+                                    gatewayTestMode = testMode,
+                                    adsEnabled = adsEnabled,
+                                    rewardedAdBonus = (adBonus.toDoubleOrNull() ?: 2.0).coerceIn(0.0, 50.0),
+                                    minWithdrawal = (minWd.toDoubleOrNull() ?: 50.0).coerceIn(1.0, 10000.0),
+                                    privacyPolicyUrl = privacyUrl,
+                                    announcementText = announcement,
+                                    latestVersionCode = (latestVersionCode.toLongOrNull() ?: 0L).coerceIn(0L, 1_000_000L),
+                                    latestVersionName = latestVersionName.trim().take(40),
+                                    updateApkUrl = updateApkUrl.trim().take(500),
+                                    updateNotes = updateNotes.trim().take(500),
+                                    forceUpdate = forceUpdate,
+                                )
                             )
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AdminColors.BlueStart),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("admin_publish_update_button"),
-                ) {
-                    Text("PUBLISH IN-APP UPDATE", style = MaterialTheme.typography.labelLarge)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AdminColors.BlueStart),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("admin_publish_update_button"),
+                    ) {
+                        Text("PUBLISH UPDATE", style = MaterialTheme.typography.labelLarge)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            latestVersionCode = "0"
+                            forceUpdate = false
+                            onSaveAppConfig(
+                                appConfig.copy(
+                                    gatewayProvider = provider,
+                                    adminUpiId = adminUpiId.trim().ifBlank { "8011783805@fam" },
+                                    gatewayTestMode = testMode,
+                                    adsEnabled = adsEnabled,
+                                    rewardedAdBonus = (adBonus.toDoubleOrNull() ?: 2.0).coerceIn(0.0, 50.0),
+                                    minWithdrawal = (minWd.toDoubleOrNull() ?: 50.0).coerceIn(1.0, 10000.0),
+                                    privacyPolicyUrl = privacyUrl,
+                                    announcementText = announcement,
+                                    latestVersionCode = 0L,
+                                    latestVersionName = "",
+                                    updateApkUrl = updateApkUrl.trim().take(500),
+                                    updateNotes = "",
+                                    forceUpdate = false,
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("admin_disable_update_button"),
+                    ) {
+                        Text("RESET", color = AdminColors.WarningText, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
