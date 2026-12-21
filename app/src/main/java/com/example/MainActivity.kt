@@ -88,6 +88,7 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RanksScreen
 import com.example.ui.screens.TournamentDetailSheet
 import com.example.ui.screens.WalletScreen
+import com.example.ui.components.WinterlandOverlay
 import com.example.ui.theme.DropZoneTheme
 import com.example.ui.theme.EmberPrimary
 import com.example.ui.theme.ObsidianBg
@@ -122,7 +123,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             DropZoneTheme {
-                AppNavigation()
+                WinterlandOverlay {
+                    AppNavigation()
+                }
             }
         }
     }

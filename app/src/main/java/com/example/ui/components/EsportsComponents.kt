@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -46,9 +48,11 @@ import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.EmberPrimary
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.FrostIce
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.SnowPure
 import com.example.ui.theme.TacticalCyan
 import com.example.ui.theme.TacticalEmerald
 import com.example.ui.theme.TextMuted
@@ -71,10 +75,10 @@ fun formatSchedule(timeMs: Long): String {
 }
 
 fun bannerDrawableForKey(key: String): Int = when (key.lowercase()) {
-    "hero" -> R.drawable.img_hero_arena
-    "clash" -> R.drawable.img_map_clash
-    "trophy" -> R.drawable.img_trophy_banner
-    else -> R.drawable.img_map_bermuda
+    "hero", "winter" -> R.drawable.img_winterland_hero_banner
+    "christmas", "festive", "trophy" -> R.drawable.img_winterland_christmas_banner
+    "clash" -> R.drawable.img_winterland_hero_banner
+    else -> R.drawable.img_winterland_christmas_banner
 }
 
 @Composable
@@ -83,12 +87,32 @@ fun TournamentBannerImage(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    Image(
-        painter = painterResource(id = bannerDrawableForKey(bannerKey)),
-        contentDescription = contentDescription,
-        modifier = modifier,
-        contentScale = ContentScale.Crop,
-    )
+    Box(modifier = modifier) {
+        Image(
+            painter = painterResource(id = bannerDrawableForKey(bannerKey)),
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        // Subtle frosty mist overlay so every banner feels icy & snowy
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to SnowPure.copy(alpha = 0.22f),
+                        0.32f to FrostIce.copy(alpha = 0.06f),
+                        1f to Color.Transparent,
+                    )
+                ),
+        )
+        // Sculpted snowdrift & icicles hugging the top edge of every banner
+        SnowCapOverlay(
+            height = 18.dp,
+            icicleAlpha = 0.85f,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
 }
 
 @Composable

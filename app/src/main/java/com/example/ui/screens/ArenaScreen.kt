@@ -20,13 +20,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Schedule
@@ -52,12 +53,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ads.AdBannerSlot
 import com.example.ads.AdFormat
@@ -69,6 +73,7 @@ import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateBanner
+import com.example.ui.components.SnowCapOverlay
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TacticalCard
 import com.example.ui.components.TournamentBannerImage
@@ -76,11 +81,18 @@ import com.example.ui.components.formatCurrency
 import com.example.ui.components.formatSchedule
 import com.example.ui.components.statusColors
 import com.example.ui.theme.ChampionshipGold
+import com.example.ui.theme.ChristmasGold
 import com.example.ui.theme.EmberPrimary
+import com.example.ui.theme.FrostCyan
+import com.example.ui.theme.FrostDeepBlue
+import com.example.ui.theme.FrostGlassBorder
+import com.example.ui.theme.FrostIce
+import com.example.ui.theme.FrostNightBg
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.SnowPure
 import com.example.ui.theme.TacticalEmerald
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -143,22 +155,22 @@ fun ArenaScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = EmberPrimary,
+                                imageVector = Icons.Rounded.AcUnit,
+                                contentDescription = "Winterland snowflake",
+                                tint = FrostCyan,
                                 modifier = Modifier.size(22.dp),
                             )
                             Text(
                                 text = "TEAM ZG PLAY",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = TextPrimary,
+                                color = SnowPure,
                             )
                         }
                         Text(
-                            text = userProfile?.ign?.takeIf { it.isNotBlank() }?.let { "Welcome back, $it" }
-                                ?: "Free Fire Tournament Hub",
+                            text = userProfile?.ign?.takeIf { it.isNotBlank() }?.let { "Merry Christmas, $it" }
+                                ?: "Winterland Edition • Merry Christmas",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = FrostIce,
                         )
                     }
 
@@ -205,6 +217,11 @@ fun ArenaScreen(
                         )
                     }
                 }
+            }
+
+            // Snowy Winterland Christmas Celebration Banner
+            item {
+                WinterlandChristmasBanner()
             }
 
             // Featured Hero Card
@@ -385,7 +402,7 @@ private fun FeaturedTournamentHero(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = ObsidianSurface,
-        border = BorderStroke(1.dp, EmberPrimary.copy(alpha = 0.55f)),
+        border = BorderStroke(1.5.dp, FrostCyan.copy(alpha = 0.72f)),
         modifier = Modifier
             .fillMaxWidth()
             .height(212.dp)
@@ -496,7 +513,7 @@ private fun TournamentListCard(
     } else 0f
 
     TacticalCard(
-        borderColor = if (isRegistered) TacticalEmerald.copy(alpha = 0.55f) else ObsidianBorder,
+        borderColor = if (isRegistered) TacticalEmerald.copy(alpha = 0.65f) else FrostGlassBorder.copy(alpha = 0.55f),
         modifier = Modifier
             .clickable(onClick = onClick)
             .testTag("tournament_card_${tournament.id}"),
@@ -694,26 +711,34 @@ private fun SponsorBannerCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = ObsidianSurface,
-        border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.55f)),
+        border = BorderStroke(1.2.dp, FrostCyan.copy(alpha = 0.65f)),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("sponsor_banner_${sponsor.id}"),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            ChampionshipGold.copy(alpha = 0.14f),
-                            EmberPrimary.copy(alpha = 0.10f),
-                            ObsidianSurface,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = R.drawable.img_winterland_christmas_banner),
+                contentDescription = "Winterland snowy sponsor banner",
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                alpha = 0.35f,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                FrostNightBg.copy(alpha = 0.72f),
+                                FrostDeepBlue.copy(alpha = 0.32f),
+                                ObsidianSurface.copy(alpha = 0.85f),
+                            )
                         )
                     )
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
+                    .padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 12.dp),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -791,6 +816,104 @@ private fun SponsorBannerCard(
                     )
                 }
             }
+            }
+            SnowCapOverlay(
+                height = 16.dp,
+                icicleAlpha = 0.85f,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
     }
 }
+
+@Composable
+private fun WinterlandChristmasBanner() {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = FrostNightBg,
+        border = BorderStroke(
+            width = 1.5.dp,
+            brush = Brush.horizontalGradient(
+                listOf(FrostCyan, SnowPure, ChristmasGold)
+            ),
+        ),
+        shadowElevation = 8.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(142.dp)
+            .testTag("winterland_christmas_banner"),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = R.drawable.img_winterland_christmas_banner),
+                contentDescription = "Snowy Winterland Happy Merry Christmas banner",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to FrostNightBg.copy(alpha = 0.82f),
+                            0.55f to FrostNightBg.copy(alpha = 0.45f),
+                            1f to FrostNightBg.copy(alpha = 0.18f),
+                        )
+                    ),
+            )
+            SnowCapOverlay(
+                height = 22.dp,
+                icicleAlpha = 0.92f,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = FrostNightBg.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, FrostCyan.copy(alpha = 0.75f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = null,
+                            tint = FrostCyan,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "WINTERLAND SPECIAL",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                            ),
+                            color = FrostIce,
+                        )
+                    }
+                }
+                Text(
+                    text = "HAPPY MERRY CHRISTMAS",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        fontSize = 23.sp,
+                    ),
+                    color = ChristmasGold,
+                )
+                Text(
+                    text = "Snowfall Arena • Tap anywhere for Winter Burst!",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SnowPure.copy(alpha = 0.92f),
+                )
+            }
+        }
+    }
+}
+
