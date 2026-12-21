@@ -54,6 +54,7 @@ import com.example.data.LeaderboardEntry
 import com.example.data.SponsorAd
 import com.example.data.Tournament
 import com.example.data.WalletTransaction
+import com.example.update.DEFAULT_UPDATE_APK_URL
 import com.example.ui.components.formatCurrency
 
 @Composable
@@ -511,6 +512,11 @@ fun AdminSettingsChecklistSection(
     var minWd by remember(appConfig) { mutableStateOf(appConfig.minWithdrawal.toString()) }
     var privacyUrl by remember(appConfig) { mutableStateOf(appConfig.privacyPolicyUrl) }
     var announcement by remember(appConfig) { mutableStateOf(appConfig.announcementText) }
+    var latestVersionCode by remember(appConfig) { mutableStateOf(appConfig.latestVersionCode.toString()) }
+    var latestVersionName by remember(appConfig) { mutableStateOf(appConfig.latestVersionName) }
+    var updateApkUrl by remember(appConfig) { mutableStateOf(appConfig.updateApkUrl.ifBlank { DEFAULT_UPDATE_APK_URL }) }
+    var updateNotes by remember(appConfig) { mutableStateOf(appConfig.updateNotes) }
+    var forceUpdate by remember(appConfig) { mutableStateOf(appConfig.forceUpdate) }
     val tfColors = adminTextFieldColors()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -608,6 +614,11 @@ fun AdminSettingsChecklistSection(
                                 minWithdrawal = (minWd.toDoubleOrNull() ?: 50.0).coerceIn(1.0, 10000.0),
                                 privacyPolicyUrl = privacyUrl,
                                 announcementText = announcement,
+                                latestVersionCode = (latestVersionCode.toLongOrNull() ?: 0L).coerceIn(0L, 1_000_000L),
+                                latestVersionName = latestVersionName.trim().take(40),
+                                updateApkUrl = updateApkUrl.trim().take(500),
+                                updateNotes = updateNotes.trim().take(500),
+                                forceUpdate = forceUpdate,
                             )
                         )
                     },
@@ -619,6 +630,100 @@ fun AdminSettingsChecklistSection(
                         .testTag("admin_save_platform_settings"),
                 ) {
                     Text("SAVE PLATFORM SETTINGS", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        AdminLightCard(borderColor = AdminColors.BlueStart.copy(alpha = 0.45f)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "IN-APP UPDATE (DIRECT APK OTA)",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = AdminColors.BlueStart,
+                )
+                Text(
+                    "Players automatically detect newer GitHub releases AND updates you publish below — no need to visit GitHub manually.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AdminColors.TextMuted,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = latestVersionCode,
+                        onValueChange = { latestVersionCode = it.filter(Char::isDigit).take(6) },
+                        label = { Text("Version Code") },
+                        singleLine = true,
+                        colors = tfColors,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_update_code_input"),
+                    )
+                    OutlinedTextField(
+                        value = latestVersionName,
+                        onValueChange = { latestVersionName = it.take(24) },
+                        label = { Text("Version Name") },
+                        placeholder = { Text("e.g. 1.2") },
+                        singleLine = true,
+                        colors = tfColors,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_update_name_input"),
+                    )
+                }
+                OutlinedTextField(
+                    value = updateApkUrl,
+                    onValueChange = { updateApkUrl = it.take(500) },
+                    label = { Text("Direct HTTPS APK URL") },
+                    singleLine = true,
+                    colors = tfColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = updateNotes,
+                    onValueChange = { updateNotes = it.take(500) },
+                    label = { Text("Release Notes (What's New)") },
+                    colors = tfColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Force Update (hide Later button)", color = AdminColors.TextDark, style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = forceUpdate,
+                        onCheckedChange = { forceUpdate = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = AdminColors.OrangeEnd),
+                    )
+                }
+                Button(
+                    onClick = {
+                        onSaveAppConfig(
+                            appConfig.copy(
+                                gatewayProvider = provider,
+                                adminUpiId = adminUpiId.trim().ifBlank { "8011783805@fam" },
+                                gatewayTestMode = testMode,
+                                adsEnabled = adsEnabled,
+                                rewardedAdBonus = (adBonus.toDoubleOrNull() ?: 2.0).coerceIn(0.0, 50.0),
+                                minWithdrawal = (minWd.toDoubleOrNull() ?: 50.0).coerceIn(1.0, 10000.0),
+                                privacyPolicyUrl = privacyUrl,
+                                announcementText = announcement,
+                                latestVersionCode = (latestVersionCode.toLongOrNull() ?: 0L).coerceIn(0L, 1_000_000L),
+                                latestVersionName = latestVersionName.trim().take(40),
+                                updateApkUrl = updateApkUrl.trim().take(500),
+                                updateNotes = updateNotes.trim().take(500),
+                                forceUpdate = forceUpdate,
+                            )
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AdminColors.BlueStart),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("admin_publish_update_button"),
+                ) {
+                    Text("PUBLISH IN-APP UPDATE", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

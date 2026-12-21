@@ -88,8 +88,13 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RanksScreen
 import com.example.ui.screens.TournamentDetailSheet
 import com.example.ui.screens.WalletScreen
+import com.example.ui.components.InAppUpdateDialog
 import com.example.ui.components.WinterlandOverlay
+import com.example.update.AppUpdateInfo
+import com.example.update.AppUpdateManager
+import com.example.update.UpdateUiState
 import com.example.ui.theme.DropZoneTheme
+import java.io.File
 import com.example.ui.theme.EmberPrimary
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianElevated
@@ -265,6 +270,76 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
 
     var currentTab by remember { mutableStateOf(DropZoneTab.ARENA) }
     var selectedTournament by remember { mutableStateOf<Tournament?>(null) }
+    var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
+    var dismissedVersionCode by remember { mutableStateOf(0L) }
+    var pendingInstallFile by remember { mutableStateOf<Pair<AppUpdateInfo, File>?>(null) }
+
+    val triggerInstall: (AppUpdateInfo, File) -> Unit = { info, apkFile ->
+        if (AppUpdateManager.canInstallPackages(context)) {
+            pendingInstallFile = null
+            val res = AppUpdateManager.launchApkInstaller(context, apkFile)
+            if (res.isFailure) {
+                updateState = UpdateUiState.Error(
+                    message = res.exceptionOrNull()?.localizedMessage ?: "Could not open installer.",
+                    info = info,
+                )
+            } else {
+                updateState = UpdateUiState.ReadyToInstall(info, apkFile)
+            }
+        } else {
+            pendingInstallFile = info to apkFile
+            updateState = UpdateUiState.NeedsInstallPermission(info, apkFile)
+        }
+    }
+
+    val startUpdateDownload: (AppUpdateInfo) -> Unit = { info ->
+        scope.launch {
+            updateState = UpdateUiState.Downloading(info, 0L, info.fileSizeBytes)
+            val result = AppUpdateManager.downloadApk(
+                context = context,
+                info = info,
+                onProgress = { downloaded, total ->
+                    updateState = UpdateUiState.Downloading(info, downloaded, total)
+                },
+            )
+            result.fold(
+                onSuccess = { file -> triggerInstall(info, file) },
+                onFailure = { err ->
+                    updateState = UpdateUiState.Error(
+                        message = err.localizedMessage ?: "Could not download update. Check internet and retry.",
+                        info = info,
+                    )
+                },
+            )
+        }
+    }
+
+    val checkUpdatesNow: (manual: Boolean) -> Unit = { manual ->
+        scope.launch {
+            if (manual) updateState = UpdateUiState.Checking
+            val found = AppUpdateManager.checkForUpdate(appConfig)
+            if (found != null) {
+                val shouldShow = manual || found.forceUpdate || found.versionCode > dismissedVersionCode
+                if (shouldShow && updateState !is UpdateUiState.Downloading) {
+                    updateState = UpdateUiState.Available(found)
+                } else if (manual) {
+                    updateState = UpdateUiState.Idle
+                }
+            } else if (manual) {
+                updateState = UpdateUiState.UpToDate
+                viewModel.showMessage(
+                    "You are on the latest version (v${AppUpdateManager.currentVersionName()})."
+                )
+            }
+        }
+    }
+
+    // Auto-check whenever app opens or Admin pushes a newer versionCode in Firestore
+    LaunchedEffect(appConfig.latestVersionCode, appConfig.updateApkUrl) {
+        if (updateState is UpdateUiState.Idle || updateState is UpdateUiState.UpToDate) {
+            checkUpdatesNow(false)
+        }
+    }
 
     val openIndependentAdmin: () -> Unit = {
         val intent = Intent(context, AdminActivity::class.java).apply {
@@ -314,6 +389,10 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
                 if (!skippedFirstResume) {
                     skippedFirstResume = true
                     return@LifecycleEventObserver
+                }
+                if (pendingInstallFile != null && AppUpdateManager.canInstallPackages(context)) {
+                    val (info, file) = pendingInstallFile!!
+                    triggerInstall(info, file)
                 }
                 if (appConfig.adsEnabled && appConfig.appOpenAdsEnabled) {
                     context.findActivity()?.let { act ->
@@ -459,6 +538,8 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
                                 userEmail = firebaseUser.email ?: "",
                                 isAdmin = isAdmin,
                                 isBusy = isBusy,
+                                isCheckingUpdate = updateState is UpdateUiState.Checking,
+                                onCheckForUpdates = { checkUpdatesNow(true) },
                                 onSaveProfile = viewModel::updateProfile,
                                 onOpenAdminPanel = openIndependentAdmin,
                                 onSignOut = {
@@ -509,4 +590,30 @@ private fun DropZoneShell(firebaseUser: FirebaseUser, initialIgn: String = "") {
             onCopied = viewModel::showMessage,
         )
     }
+
+    InAppUpdateDialog(
+        state = updateState,
+        onStartDownload = startUpdateDownload,
+        onInstallApk = triggerInstall,
+        onAllowInstallPermission = {
+            AppUpdateManager.openInstallPermissionSettings(context)
+        },
+        onOpenBrowserFallback = { url ->
+            AppUpdateManager.openInBrowser(context, url)
+        },
+        onDismiss = {
+            val currentInfo = when (val st = updateState) {
+                is UpdateUiState.Available -> st.info
+                is UpdateUiState.ReadyToInstall -> st.info
+                is UpdateUiState.NeedsInstallPermission -> st.info
+                is UpdateUiState.Error -> st.info
+                else -> null
+            }
+            if (currentInfo != null && !currentInfo.forceUpdate) {
+                dismissedVersionCode = currentInfo.versionCode
+            }
+            pendingInstallFile = null
+            updateState = UpdateUiState.Idle
+        },
+    )
 }

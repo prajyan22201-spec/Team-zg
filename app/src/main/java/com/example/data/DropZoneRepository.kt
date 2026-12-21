@@ -896,6 +896,11 @@ class DropZoneRepository(
                         "interstitialEcpmInr" to config.interstitialEcpmInr.coerceIn(0.0, 10000.0),
                         "appOpenEcpmInr" to config.appOpenEcpmInr.coerceIn(0.0, 10000.0),
                         "rewardedEcpmInr" to config.rewardedEcpmInr.coerceIn(0.0, 20000.0),
+                        "latestVersionCode" to config.latestVersionCode.coerceIn(0L, 1_000_000L),
+                        "latestVersionName" to config.latestVersionName.trim().take(40),
+                        "updateApkUrl" to config.updateApkUrl.trim().take(500),
+                        "updateNotes" to config.updateNotes.trim().take(500),
+                        "forceUpdate" to config.forceUpdate,
                         "updatedAt" to FieldValue.serverTimestamp(),
                     )
                 ).await()

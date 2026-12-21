@@ -25,9 +25,11 @@ import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,12 +58,14 @@ import com.example.ui.components.formatCurrency
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.EmberPrimary
+import com.example.ui.theme.FrostCyan
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.TacticalCyan
 import com.example.ui.theme.TacticalEmerald
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.update.AppUpdateManager
 
 @Composable
 fun ProfileScreen(
@@ -69,6 +73,8 @@ fun ProfileScreen(
     userEmail: String,
     isAdmin: Boolean,
     isBusy: Boolean,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdates: () -> Unit = {},
     onSaveProfile: (displayName: String, ign: String, ffUid: String, upiHandle: String?) -> Unit,
     onOpenAdminPanel: () -> Unit,
     onSignOut: () -> Unit,
@@ -262,6 +268,57 @@ fun ProfileScreen(
                                 .testTag("profile_save_button"),
                         ) {
                             Text("SAVE PROFILE", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+
+            // In-App Direct Update Checker Card
+            item {
+                TacticalCard(borderColor = FrostCyan.copy(alpha = 0.55f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = "App updates",
+                            tint = FrostCyan,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text("APP UPDATES", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            Text(
+                                text = "Installed: v${AppUpdateManager.currentVersionName()} (Build ${AppUpdateManager.currentVersionCode()})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        Button(
+                            onClick = onCheckForUpdates,
+                            enabled = !isCheckingUpdate,
+                            colors = ButtonDefaults.buttonColors(containerColor = FrostCyan),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("check_updates_button"),
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text("CHECK", color = MaterialTheme.colorScheme.background, style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }

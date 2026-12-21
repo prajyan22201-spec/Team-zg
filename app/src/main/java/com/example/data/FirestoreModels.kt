@@ -136,6 +136,11 @@ data class AppConfig(
     val interstitialEcpmInr: Double = 120.0,
     val appOpenEcpmInr: Double = 150.0,
     val rewardedEcpmInr: Double = 220.0,
+    val latestVersionCode: Long = 0L,
+    val latestVersionName: String = "",
+    val updateApkUrl: String = "",
+    val updateNotes: String = "",
+    val forceUpdate: Boolean = false,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 

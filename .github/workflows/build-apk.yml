@@ -179,11 +179,14 @@ jobs:
             exit 1
           fi
 
+          APP_VERSION_CODE="$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+' || echo '0')"
+          APP_VERSION_NAME="$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || echo '1.0')"
           TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
           NOTES=$(cat <<EOF
           Automatically generated debug APK built by GitHub Actions.
 
+          - App version: ${APP_VERSION_NAME} (code ${APP_VERSION_CODE})
           - GitHub Actions run number: ${GITHUB_RUN_NUMBER}
           - GitHub Actions run attempt: ${GITHUB_RUN_ATTEMPT}
           - Source commit SHA: ${GITHUB_SHA}

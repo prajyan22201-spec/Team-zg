@@ -200,7 +200,8 @@ service cloud.firestore {
           'supportEmail', 'announcementText', 'updatedAt',
           'appOpenAdsEnabled', 'interstitialAdsEnabled', 'bannerAdsEnabled', 'rewardedAdsEnabled',
           'interstitialCooldownSec', 'appOpenCooldownSec',
-          'bannerEcpmInr', 'interstitialEcpmInr', 'appOpenEcpmInr', 'rewardedEcpmInr'
+          'bannerEcpmInr', 'interstitialEcpmInr', 'appOpenEcpmInr', 'rewardedEcpmInr',
+          'latestVersionCode', 'latestVersionName', 'updateApkUrl', 'updateNotes', 'forceUpdate'
         ]) &&
         data.gatewayProvider is string && data.gatewayProvider.size() <= 40 &&
         (!('adminUpiId' in data) || (data.adminUpiId is string && data.adminUpiId.size() <= 80)) &&
@@ -221,6 +222,11 @@ service cloud.firestore {
         (!('interstitialEcpmInr' in data) || (data.interstitialEcpmInr is number && data.interstitialEcpmInr >= 0 && data.interstitialEcpmInr <= 10000)) &&
         (!('appOpenEcpmInr' in data) || (data.appOpenEcpmInr is number && data.appOpenEcpmInr >= 0 && data.appOpenEcpmInr <= 10000)) &&
         (!('rewardedEcpmInr' in data) || (data.rewardedEcpmInr is number && data.rewardedEcpmInr >= 0 && data.rewardedEcpmInr <= 20000)) &&
+        (!('latestVersionCode' in data) || (data.latestVersionCode is int && data.latestVersionCode >= 0 && data.latestVersionCode <= 1000000)) &&
+        (!('latestVersionName' in data) || (data.latestVersionName is string && data.latestVersionName.size() <= 40)) &&
+        (!('updateApkUrl' in data) || (data.updateApkUrl is string && data.updateApkUrl.size() <= 500)) &&
+        (!('updateNotes' in data) || (data.updateNotes is string && data.updateNotes.size() <= 500)) &&
+        (!('forceUpdate' in data) || data.forceUpdate is bool) &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
